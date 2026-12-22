@@ -62,7 +62,8 @@ boards; an unmapped read can hang the machine.
 
 In Amiberry, with Kickstart 3.1 and 3.2, `RomDumpUI` dumps matched the original
 ROM files byte for byte: M-Tec MasterCard (one chip), GVP Series I (two chips) and
-Kommos (two chips, no autoconfig). Tested on real hardware (M-Tec Mastercard).
+Kommos (two chips, no autoconfig).
+Also tested on real hardware too: M-Tec Mastercard.
 
 ## Building
 
