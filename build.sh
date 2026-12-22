@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds RomDump, RomDumpUI and More into build/ with the Bebbo toolchain and
-# the NDK 3.2 headers.
+# Builds RomDump, RomDumpUI with its icon, and More into build/ with the Bebbo
+# toolchain and the NDK 3.2 headers.
 cd "$(dirname "$0")" || exit 1
 N=${NDK:-$HOME/amiga/AmigaOS/AmigaOS3.2/NDK3.2}
 PATH=/opt/amiga/bin:$PATH
@@ -12,4 +12,5 @@ for T in RomDump RomDumpUI More; do
         -fomit-frame-pointer -fno-toplevel-reorder -Wall -Wextra -Wno-pointer-sign -Wno-array-bounds \
         -Ibuild -Isrc/gen -I"$N/Include_H" -Isrc -o build/$T src/$T.c || exit 1
 done
-ls -l build/RomDump build/RomDumpUI build/More
+python3 src/gen/mkicon.py build/RomDumpUI.info || exit 1
+ls -l build/RomDump build/RomDumpUI build/RomDumpUI.info build/More

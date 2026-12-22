@@ -15,6 +15,7 @@
 | `src/RomDump.c` | The Shell tool |
 | `src/More.c` | Pager for the floppy |
 | `src/gen/genstubs.py` | Makes the library call stubs from the NDK's FD files. The `gui` argument adds the libraries only `RomDumpUI` opens |
+| `src/gen/mkicon.py` | Draws `RomDumpUI.info`: classic image and GlowIcon in one file. Python only, no other packages |
 | `disk/startup-sequence` | For the bootable floppy |
 | `build.sh`, `mkadf.sh` | Build the programs and the floppy, into `build/` |
 | `tests/run.sh` | Builds and runs all tests; `host` leaves out the emulator |
@@ -86,7 +87,7 @@ Kickstart 3.1 and 3.2.
 - ROMs wired four bits wide (the Read gadget would need a fourth choice).
 - Saving a dual ROM as separate even and odd files.
 - `RomDump` without `NAME` still looks for `mtecscsi.device`.
-- A Workbench icon, and a licence file.
+- A licence file.
 
 ## Testing in the emulator
 

@@ -13,6 +13,9 @@ machine. Needs Kickstart 2.0 or newer.
 
 ![RomDumpUI after saving the two-chip ROM of a GVP controller](images/romdumpui.png)
 
+To start it from Workbench, keep `RomDumpUI.info` next to the program. It holds a
+classic four-colour icon and a GlowIcon, which Workbench 3.5 and newer show.
+
 It lists the expansion boards that aren't memory, drivers in a ROM at a fixed
 address, and the SCSI and IDE drivers inside Kickstart.
 
@@ -67,7 +70,7 @@ You need the Bebbo `m68k-amigaos-gcc` in `/opt/amiga/bin`, the Amiga NDK 3.2 and
 Python 3. Set `NDK` if the headers aren't in `~/amiga/AmigaOS/AmigaOS3.2/NDK3.2`.
 
 ```sh
-./build.sh                              # programs, in build/
+./build.sh                              # programs and icon, in build/
 tests/run.sh host                       # chip marking tests
 tests/run.sh                            # and dumps in Amiberry, see tests/roms/README.md
 CMDS=/path/to/workbench/c ./mkadf.sh    # optional bootable floppy, needs xdftool
