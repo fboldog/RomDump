@@ -1,0 +1,9 @@
+# Build output
+/build/
+__pycache__/
+
+# Dumps and disk images: copyrighted data
+*.rom
+*.bin
+*.adf
+*.hdf
