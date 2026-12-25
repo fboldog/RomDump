@@ -4,7 +4,9 @@
  * for the drawer requester alone, and the program works without it.
  *
  * The list has every autoconfig board that isn't memory, drivers that run from
- * a ROM at a fixed address, and the SCSI and IDE drivers inside Kickstart. Board space is not read until Dump is pressed.
+ * a ROM at a fixed address, and the SCSI and IDE drivers inside Kickstart.
+ * Board space is not read until Dump is pressed, and never from the registers of
+ * a chip that a driver points to.
  */
 /* AmigaOS enters at the first byte of the first hunk, so this must stay ahead
    of every include: the call stubs are real functions and would land first. */
@@ -23,7 +25,7 @@ __asm("  .text\n  jmp _start\n");
 #include <intuition/screens.h>
 #include <graphics/text.h>
 
-#define VERSTR "1.0"
+#define VERSTR "1.1"
 #define CHUNK    4096UL
 #define MAXENTRY 24
 #define MAXKB    8192UL
@@ -37,7 +39,7 @@ struct Library *ExpansionBase, *IntuitionBase, *GadToolsBase, *AslBase;
 
 LONG start(void);
 
-static const char vers[] __attribute__((used)) = "$VER: RomDumpUI " VERSTR " (22.12.2026)";
+static const char vers[] __attribute__((used)) = "$VER: RomDumpUI " VERSTR " (23.12.2026)";
 
 /* GCC can emit calls to these even with no C library linked. */
 __attribute__((used)) void *memset(void *d, int c, unsigned long n)
@@ -67,6 +69,7 @@ struct Entry {
     struct Node node;           /* ln_Name is what the list shows */
     ULONG base, size;
     ULONG diag;                 /* offset of the boot code or driver, 0 if none */
+    ULONG regs;                 /* where its chips' registers seem to start, or 0 */
     UWORD kick;
     char  name[22];             /* leaves room for "-8192.rom" in 30 characters */
     char  info[64];
@@ -176,6 +179,8 @@ static ULONG open_vector(struct Node *n)
     return *jmp == 0x4EF9 ? *(ULONG *)(jmp + 1) : 0;
 }
 
+#include "romarea.h"
+
 /* Expansion keeps the address of the board's boot code copy in the last four
    bytes of the ExpansionRom. A driver that runs from RAM is found through the
    Resident in there, without reading the board. */
@@ -243,6 +248,7 @@ static void find_devices(void)
         ULONG mfr = cd->cd_Rom.er_Manufacturer, prod = cd->cd_Rom.er_Product;
         char name[41];
         struct Entry *e;
+        struct RomArea ra;
         const char *s;
         if ((cd->cd_Rom.er_Type & ERTF_MEMLIST) || (cd->cd_Flags & CDF_SHUTUP) || !size)
             continue;
@@ -262,6 +268,8 @@ static void find_devices(void)
         if (!e) break;
         e->base = base;
         e->size = size;
+        rom_area(cd, &ra);
+        e->regs = ra.regs;
         if (cd->cd_Rom.er_Type & ERTF_DIAGVALID) {
             e->diag = cd->cd_Rom.er_InitDiagVec;
             FMT(e->info, "%ld/%ld $%08lx %ldK, boot code +$%04lx",
@@ -323,20 +331,37 @@ static char *str_of(int id)
     return (char *)((struct StringInfo *)gad[id]->SpecialInfo)->Buffer;
 }
 
-/* Fits the ROM into the board and shows the result. */
+/* Would this range read the chips' registers? That can freeze the Amiga. */
+static int hits_regs(ULONG span)
+{
+    return cur->regs && start_addr + span > cur->regs;
+}
+
+/* A ROM decodes on a multiple of its size, and holds the boot code. */
+static void default_start(ULONG span)
+{
+    if (own_start) return;
+    start_addr = cur->base;
+    if (!(span & (span - 1)))
+        start_addr += cur->diag & ~(span - 1);
+}
+
+/* Fits the ROM into the board, before any registers, and shows the result. */
 static void recalc(void)
 {
     ULONG want = kb, room = 0, span;
+    int regs = 0;
     int shift = lane == LANE_ALL ? 10 : 11, i;     /* KB to address space */
 
     if (cur && kb) {
         while (kb > 1 && (kb << shift) > cur->size) kb >>= 1;
         span = kb << shift;
-        if (!own_start) {
-            /* A ROM decodes on a multiple of its size, and holds the boot code. */
-            start_addr = cur->base;
-            if (!(span & (span - 1)))
-                start_addr += cur->diag & ~(span - 1);
+        default_start(span);
+        while (kb > 1 && start_addr - cur->base < cur->size && start_addr < cur->regs && hits_regs(span)) {
+            regs = 1;
+            kb >>= 1;
+            span = kb << shift;
+            default_start(span);
         }
         if (start_addr - cur->base < cur->size)
             room = cur->base + cur->size - start_addr;
@@ -360,6 +385,10 @@ static void recalc(void)
     if (!cur) STATUS("Select a device.");
     else if (!want) STATUS("Enter the chip type, or set the ROM size.");
     else if (own_start && !room) STATUS("The start address is outside this device.");
+    else if (kb && hits_regs(kb << shift))
+        STATUS("Chip registers start at $%08lx. Reading them can freeze.", cur->regs);
+    else if (regs)
+        STATUS("Chip registers follow the ROM, reading %ld KB, not %ld KB.", kb, want);
     else if (kb < want)
         STATUS("%ld KB doesn't fit in the board's space, reading %ld KB.", want, kb);
     else STATUS("Ready: %ld KB.", kb);
@@ -504,6 +533,10 @@ static void do_dump(void)
     /* An unmapped read can hang the machine, so stay inside the device. */
     if (start_addr - cur->base >= cur->size || span > cur->base + cur->size - start_addr) {
         STATUS("That range is outside the device. Not reading it.");
+        return;
+    }
+    if (hits_regs(span)) {
+        STATUS("Not reading the chip registers at $%08lx.", cur->regs);
         return;
     }
     if (lane != LANE_ALL && (start_addr & 1)) {

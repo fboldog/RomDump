@@ -1,6 +1,6 @@
 ## State (2026-12-22)
 
-- `RomDumpUI` 1.0 is complete and tested in Amiberry. `RomDump` 1.1 is the older
+- `RomDumpUI` 1.1 is complete and tested in Amiberry. `RomDump` 1.3 is the older
   Shell tool, renamed from `MTecDump`.
 - Moved here from [mtec-mastercard](https://github.com/fboldog/mtec-mastercard),
   whose history has the old `MTecDump/` versions. That repo keeps its own copy of
@@ -13,6 +13,7 @@
 | `src/RomDumpUI.c` | The window program |
 | `src/chip.h` | Chip marking to size. Plain C, so it can be tested on the host |
 | `src/RomDump.c` | The Shell tool |
+| `src/romarea.h` | Where a board's ROM ends, shared by both programs |
 | `src/More.c` | Pager for the floppy |
 | `src/gen/genstubs.py` | Makes the library call stubs from the NDK's FD files. The `gui` argument adds the libraries only `RomDumpUI` opens |
 | `src/gen/mkicon.py` | Draws `RomDumpUI.info`: classic image and GlowIcon in one file. Python only, no other packages |
@@ -58,11 +59,31 @@ byte-wide.
 **Start:** the boot code's or driver's offset rounded down to the ROM's address
 span. The user can override it.
 
-**Size:** halved until it fits in the board, with a message.
+**Size:** halved until it fits in the board and ends before the chip's registers
+(see "The ROM's end" below), with a message.
 
 **Safety:** nothing on a board is read before Dump is pressed, and never outside
 the selected device. There is no `FORCE` here; the Shell tool has it. Every block
 is read twice and compared.
+
+## How RomDump decides
+
+Without `NAME` it reports every driver that belongs to a card: code on a board that
+isn't memory, code that a board's boot ROM copied to RAM (found through the
+DiagArea, as above), or code in no RAM, board or Kickstart. Up to 16 drivers.
+
+A RAM range is dumped, but with a note, and the result is never called a match
+without saying that it is RAM. This was added after dumps of an ALF 232C were made
+from the device bases and held no ROM.
+
+**The ROM's end** (`rom_area()` in `src/romarea.h`, used by both programs), without reading the board: the boot code offset, the
+drivers' vectors and their names are in the ROM. The first pointer after those in a
+driver's data that is a multiple of 4 KB (or one more) is taken as the chip's
+registers. Without one, the range is the smallest power of two from 8 KB up that
+covers what is known. It starts at the lowest known address rounded down to 8 KB, as
+registers can come before the ROM (GVP). `RomDump` reads the registers only with `FORCE`:
+`LEN=10000` froze an A2000 with an ALF 232C, whose registers are at +`$8000`.
+After a dump, 256 or more equal bytes at the end count as filler.
 
 ## Test results
 
@@ -73,6 +94,7 @@ Amiberry 8.5.0. "Identical" means byte for byte the ROM file given to the emulat
 | M-Tec MasterCard | one chip, 16 KB shown, autoconfig, driver in RAM | identical; also to the chip read in a programmer |
 | GVP Series I | 2 x 8 KB, boot code at +`$8000` | identical |
 | Kommos | 2 x 16 KB at `$F18000`, no autoconfig | identical |
+| ALF 232C (`alf3`) | 2 chips, 32 KB shown, not in the test suite | identical; registers found at +`$8000` |
 
 Also checked: all three cards at once, oversize chip, bad and outside start
 addresses, no device selected, Replace and Cancel, the folder requester, Quit,
@@ -86,7 +108,6 @@ Kickstart 3.1 and 3.2.
   board space, the default start address may be wrong for it.
 - ROMs wired four bits wide (the Read gadget would need a fourth choice).
 - Saving a dual ROM as separate even and odd files.
-- `RomDump` without `NAME` still looks for `mtecscsi.device`.
 - A licence file.
 
 ## Testing in the emulator
@@ -103,6 +124,9 @@ log and a screenshot per card are left in `build/emu/`.
   the layout changes. The pointer is found by its red colour.
 - Only one Amiberry can run at a time, since they share the control socket.
 - The floppy is written back when Amiberry exits, so read it only after that.
-- Only the three dumps and Quit are automated. The other checks listed above were
+- The Shell tool runs first, from the floppy's startup-sequence. Its reports are
+  left in `build/emu/` too.
+- If Amiberry exits at once, try `SDL_VIDEODRIVER=x11` or `dummy`.
+- For `RomDumpUI` only the three dumps and Quit are automated. The other checks listed above were
   done by hand. For the folder requester on Kickstart 3.2 the floppy needs
   `asl.library`, `icon.library` and `workbench.library`.
